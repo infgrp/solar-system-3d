@@ -1,0 +1,907 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>태양계 3D</title>
+<style>
+  :root{
+    --bg:#000; --panel:rgba(10,13,24,.72); --line:rgba(160,180,255,.16); --ink:#eef1f8; --dim:#9aa4bd;
+    --acc:#ffc46b; --acc2:#7cc4ff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
+    font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif}
+  canvas{position:fixed;inset:0;width:100vw;height:100vh;outline:none;touch-action:none;display:block}
+  .panel{position:fixed;background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(12px);
+    -webkit-backdrop-filter:blur(12px);box-shadow:0 10px 40px rgba(0,0,0,.45)}
+  #top{left:14px;top:14px;padding:12px 14px;width:310px;font-size:12.5px}
+  #top h1{margin:0 0 2px;font-size:17px;letter-spacing:.02em}
+  #date{font-size:15px;font-weight:600;color:var(--acc);font-variant-numeric:tabular-nums;margin:6px 0 8px}
+  .row{display:flex;gap:6px;align-items:center;margin:6px 0}
+  .row label{color:var(--dim);min-width:64px}
+  select,button,input[type=date]{font:inherit;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+  button{cursor:pointer} button:hover,select:hover{background:rgba(255,255,255,.13)}
+  select{flex:1}
+  .chk{display:flex;gap:6px;align-items:center;color:var(--dim);margin:4px 0}
+  .chk input{accent-color:var(--acc)}
+  .note{color:var(--dim);font-size:11px;line-height:1.45;margin-top:6px}
+  #bar{left:50%;transform:translateX(-50%);bottom:14px;padding:6px;display:flex;gap:4px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 28px)}
+  #bar button{border:none;background:transparent;padding:6px 10px;border-radius:9px;font-size:13px}
+  #bar button:hover,#bar button.on{background:rgba(255,196,107,.18);color:var(--acc)}
+  #labels{position:fixed;inset:0;pointer-events:none}
+  .lab{position:absolute;transform:translate(-50%,-140%);font-size:12px;color:#dfe6ff;text-shadow:0 0 4px #000,0 0 8px #000;
+    white-space:nowrap;pointer-events:auto;cursor:pointer;padding:1px 6px;border-radius:6px}
+  .lab::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:8px;background:rgba(220,230,255,.45)}
+  .lab:hover{background:rgba(255,196,107,.2);color:var(--acc)}
+  #info{right:14px;top:14px;bottom:14px;width:380px;padding:16px 18px;overflow-y:auto;transform:translateX(420px);opacity:0;
+    transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .45s;scrollbar-width:thin}
+  #info.show{transform:none;opacity:1}
+  #info h2{margin:0;font-size:24px;letter-spacing:.02em}
+  #info .en{color:var(--dim);font-size:13px;margin-left:6px;font-weight:400}
+  #info .kind{color:var(--acc2);font-size:12.5px;margin:4px 0 10px}
+  #info .desc{font-size:13px;line-height:1.6;color:#d8deec;margin:0 0 10px}
+  #info h3{font-size:12px;color:var(--acc);letter-spacing:.06em;margin:14px 0 6px;padding-top:10px;border-top:1px solid var(--line)}
+  #info table{width:100%;border-collapse:collapse;font-size:12.6px}
+  #info td{padding:3px 0;vertical-align:top}
+  #info td:first-child{color:var(--dim);width:42%;padding-right:8px}
+  #info td:last-child{font-variant-numeric:tabular-nums}
+  #info .rel{color:var(--dim);font-size:11.5px}
+  #close{position:sticky;top:0;float:right;margin:-4px -6px 0 0;background:rgba(255,196,107,.16);color:var(--acc);border-color:rgba(255,196,107,.4)}
+  #info ul{margin:4px 0 0;padding-left:18px;font-size:12.8px;line-height:1.6;color:#d8deec}
+  #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:#000;color:var(--dim);font-size:14px;z-index:9;transition:opacity .8s}
+  #loading.hide{opacity:0;pointer-events:none}
+  #credit{position:fixed;right:10px;bottom:6px;font-size:10.5px;color:rgba(200,210,230,.45)}
+  #credit a{color:inherit}
+  body.focus #top{opacity:.35} body.focus #top:hover{opacity:1}
+  body.shot .panel,body.shot #labels,body.shot #credit{display:none}
+  @media (max-width:760px){#info{left:8px;right:8px;width:auto;top:auto;height:55vh}#top{width:calc(100vw - 28px)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+
+<div class="panel" id="top">
+  <h1>태양계 3D</h1>
+  <div class="note" style="margin:0">행성의 실제 궤도와 자전 — 행성이나 이름표를 누르면 그 행성으로 다가갑니다</div>
+  <div id="date">-</div>
+  <div class="row"><label>시간 흐름</label>
+    <select id="speed">
+      <option value="0">멈춤</option>
+      <option value="0.0000115741">실제 속도 (1초 = 1초)</option>
+      <option value="0.000694444">1초 = 1분</option>
+      <option value="0.0416667">1초 = 1시간</option>
+      <option value="1" selected>1초 = 1일</option>
+      <option value="7">1초 = 1주</option>
+      <option value="30.4375">1초 = 1개월</option>
+      <option value="365.25">1초 = 1년</option>
+    </select>
+    <button id="rev" title="시간을 거꾸로">⇆</button>
+  </div>
+  <div class="row"><label>날짜로 가기</label><input type="date" id="goto"><button id="now">지금</button></div>
+  <div class="row"><label>행성 크기</label>
+    <select id="scale">
+      <option value="1">실제 크기 (거리와 같은 비율)</option>
+      <option value="100">100배 확대</option>
+      <option value="300">300배 확대</option>
+      <option value="600" selected>600배 확대</option>
+      <option value="1500">1500배 확대</option>
+    </select></div>
+  <div class="chk"><input type="checkbox" id="orb" checked><label for="orb">궤도 표시</label>
+    <input type="checkbox" id="lab" checked style="margin-left:10px"><label for="lab">이름표</label>
+    <input type="checkbox" id="rays" checked style="margin-left:10px"><label for="rays">햇살</label></div>
+  <div class="note" id="scaleNote"></div>
+</div>
+
+<div class="panel" id="bar"></div>
+<div class="panel" id="info"></div>
+<div id="loading"><div>태양계를 불러오는 중…</div><div id="lprog" style="font-size:12px"></div></div>
+<div id="credit">표면 지도: <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (CC BY 4.0, NASA 자료 기반) · 궤도: JPL 근사 궤도 요소 · 자전: IAU WGCCRE</div>
+
+<script src="https://cdn.jsdelivr.net/npm/babylonjs@7.54.0/babylon.js"></script>
+<script>
+"use strict";
+const Q = new URLSearchParams(location.search);
+if (Q.has("shot")) document.body.classList.add("shot");
+const $ = (id) => document.getElementById(id);
+const D2R = Math.PI / 180;
+const AU_KM = 149597870.7;
+const SCALE = 100;                       // 장면 단위 / AU (태양과의 거리비는 이 값 하나로 정확히 유지)
+const GM_SUN = 1.32712440018e11;         // km³/s²
+const EPS_J2000 = 23.4392911 * D2R;      // 황도 경사
+
+/* ───────────── 궤도 요소 (Standish, JPL "Keplerian Elements for Approximate Positions", 1800–2050) ─────────────
+   a [AU], e, I [°], L [°], ϖ [°], Ω [°] 와 세기당 변화율 */
+const ELEM = {
+  mercury: [0.38709927, 0.20563593, 7.00497902, 252.25032350, 77.45779628, 48.33076593, 0.00000037, 0.00001906, -0.00594749, 149472.67411175, 0.16047689, -0.12534081],
+  venus:   [0.72333566, 0.00677672, 3.39467605, 181.97909950, 131.60246718, 76.67984255, 0.00000390, -0.00004107, -0.00078890, 58517.81538729, 0.00268329, -0.27769418],
+  earth:   [1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0.0, 0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0.0],
+  mars:    [1.52371034, 0.09339410, 1.84969142, -4.55343205, -23.94362959, 49.55953891, 0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088, -0.29257343],
+  jupiter: [5.20288700, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909, -0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668, 0.20469106],
+  saturn:  [9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448, -0.00125060, -0.00050991, 0.00193609, 1222.49362201, -0.41897216, -0.28867794],
+  uranus:  [19.18916464, 0.04725744, 0.77263783, 313.23810451, 170.95427630, 74.01692503, -0.00196176, -0.00004397, -0.00242939, 428.48202785, 0.40805281, 0.04240589],
+  neptune: [30.06992276, 0.00859048, 1.77004347, -55.12002969, 44.96476227, 131.78422574, 0.00026291, 0.00005105, 0.00035372, 218.45945325, -0.32241464, -0.00508664],
+};
+function orbitElements(id, T) {
+  const k = ELEM[id];
+  return { a: k[0] + k[6] * T, e: k[1] + k[7] * T, I: (k[2] + k[8] * T) * D2R, L: k[3] + k[9] * T, peri: k[4] + k[10] * T, node: (k[5] + k[11] * T) * D2R };
+}
+function keplerE(M, e) {                  // 케플러 방정식 E − e sin E = M (라디안), 뉴턴 반복
+  let E = M + e * Math.sin(M);
+  for (let i = 0; i < 12; i++) { const d = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E)); E -= d; if (Math.abs(d) < 1e-12) break; }
+  return E;
+}
+function perifocalToEcl(xp, yp, w, O, I) {
+  const cw = Math.cos(w), sw = Math.sin(w), cO = Math.cos(O), sO = Math.sin(O), cI = Math.cos(I), sI = Math.sin(I);
+  return [(cw * cO - sw * sO * cI) * xp + (-sw * cO - cw * sO * cI) * yp,
+          (cw * sO + sw * cO * cI) * xp + (-sw * sO + cw * cO * cI) * yp,
+          (sw * sI) * xp + (cw * sI) * yp];
+}
+function helioEcl(id, T) {                // 태양 중심 황도 좌표 (AU, J2000)
+  const o = orbitElements(id, T);
+  const w = (o.peri * D2R) - o.node;
+  let M = ((o.L - o.peri) % 360 + 540) % 360 - 180;
+  const E = keplerE(M * D2R, o.e);
+  const xp = o.a * (Math.cos(E) - o.e), yp = o.a * Math.sqrt(1 - o.e * o.e) * Math.sin(E);
+  return { p: perifocalToEcl(xp, yp, w, o.node, o.I), a: o.a, e: o.e };
+}
+// 달 (지구 중심, Schlyter 근사 요소; 날짜 d 는 2000-01-00 0h 기준)
+function moonGeoEcl(jd) {
+  const d = jd - 2451543.5;
+  const N = (125.1228 - 0.0529538083 * d) * D2R, I = 5.1454 * D2R, w = (318.0634 + 0.1643573223 * d) * D2R;
+  const a = 384400, e = 0.054900, M = ((115.3654 + 13.0649929509 * d) % 360) * D2R;
+  const E = keplerE(M, e);
+  return perifocalToEcl(a * (Math.cos(E) - e), a * Math.sqrt(1 - e * e) * Math.sin(E), w, N, I);   // km
+}
+
+/* ───────────── 자전: IAU WGCCRE 2015 (자전축 적경 α₀·적위 δ₀, 본초 자오선 각 W) ───────────── */
+const IAU = {
+  sun:     (T, d) => [286.13, 63.87, 84.176 + 14.1844000 * d],
+  mercury: (T, d) => [281.0103 - 0.0328 * T, 61.4155 - 0.0049 * T, 329.5988 + 6.1385108 * d],
+  venus:   (T, d) => [272.76, 67.16, 160.20 - 1.4813688 * d],
+  earth:   (T, d) => [0.00 - 0.641 * T, 90.00 - 0.557 * T, 190.147 + 360.9856235 * d],
+  mars:    (T, d) => [317.269202 - 0.10927547 * T, 54.432516 - 0.05827105 * T, 176.049863 + 350.891982443297 * d],
+  jupiter: (T, d) => [268.056595 - 0.006499 * T, 64.495303 + 0.002413 * T, 284.95 + 870.5360000 * d],
+  saturn:  (T, d) => [40.589 - 0.036 * T, 83.537 - 0.004 * T, 38.90 + 810.7939024 * d],
+  uranus:  (T, d) => [257.311, -15.175, 203.81 - 501.1600928 * d],
+  neptune: (T, d) => { const N = (357.85 + 52.316 * T) * D2R; return [299.36 + 0.70 * Math.sin(N), 43.46 - 0.51 * Math.cos(N), 249.978 + 541.1397757 * d - 0.48 * Math.sin(N)]; },
+  moon:    (T, d) => [269.9949 + 0.0031 * T, 66.5392 + 0.0130 * T, 38.3213 + 13.17635815 * d],
+};
+// 행렬(3×3, 열 우선 계산용 배열 m[r][c])
+const mul3 = (A, B) => A.map((r) => [0, 1, 2].map((j) => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]));
+const Rz = (a) => [[Math.cos(a), -Math.sin(a), 0], [Math.sin(a), Math.cos(a), 0], [0, 0, 1]];
+const Rx = (a) => [[1, 0, 0], [0, Math.cos(a), -Math.sin(a)], [0, Math.sin(a), Math.cos(a)]];
+const EQ2ECL = Rx(-EPS_J2000);                                  // 적도(ICRF) → 황도
+const ECL2W = [[1, 0, 0], [0, 0, 1], [0, -1, 0]];               // 황도(x, y, z) → 화면(x, z, −y): y 가 황도 북쪽 (오른손 좌표)
+const ECL2WORLD = (p) => [p[0], p[2], -p[1]];
+function bodyRot(ra, dec, W) {          // 천체 고정 좌표 → 화면 좌표
+  const R = mul3(Rz((ra + 90) * D2R), mul3(Rx((90 - dec) * D2R), Rz(W * D2R)));
+  return mul3(ECL2W, mul3(EQ2ECL, R));
+}
+function toBabylonQuat(M) {             // 열벡터 규약 M → Babylon 행벡터 행렬 → 사원수
+  const m = BABYLON.Matrix.FromValues(M[0][0], M[1][0], M[2][0], 0, M[0][1], M[1][1], M[2][1], 0, M[0][2], M[1][2], M[2][2], 0, 0, 0, 0, 1);
+  return BABYLON.Quaternion.FromRotationMatrix(m);
+}
+
+/* ───────────── 천체 자료 (NASA Planetary Fact Sheet 등) ───────────── */
+const EARTH = { m: 5.9722e24, R: 6371.0, V: 1.08321e12 };
+const BODIES = [
+  { id: "sun", ko: "태양", en: "Sun", kind: "항성 · G2V 주계열성", Req: 695700, Rpol: 695700, tex: "2k_sun.jpg",
+    desc: "태양계 전체 질량의 99.86%를 차지하는 별입니다. 중심부에서 수소 원자핵이 헬륨으로 융합하며 매초 약 4백만 톤의 질량을 빛 에너지로 바꿉니다. 표면은 끓는 듯한 쌀알 무늬(대류 세포)로 덮여 있고, 바깥의 코로나는 수백만 도에 이릅니다.",
+    rows: [["질량", "1.989 × 10³⁰ kg", "지구의 33만 3천 배"], ["반지름", "695,700 km", "지구의 109배"], ["부피", "1.41 × 10¹⁸ km³", "지구의 130만 배"],
+      ["평균 밀도", "1.41 g/cm³"], ["표면 중력", "274 m/s²", "지구의 28배"], ["탈출 속도", "617.7 km/s"],
+      ["자전 주기", "적도 약 25.4일, 극 약 35일", "기체라서 위도마다 다르다 (차등 자전)"], ["자전축 기울기", "7.25° (황도 기준)"],
+      ["표면(광구) 온도", "5,772 K"], ["중심 온도", "약 1,570만 K"], ["코로나 온도", "100만 ~ 300만 K"], ["광도", "3.828 × 10²⁶ W"],
+      ["나이", "약 46억 년"], ["구성 (질량비)", "수소 73.5%, 헬륨 24.9%, 그 밖 1.6%"]],
+    facts: ["빛이 태양 표면에서 지구까지 오는 데 약 8분 20초가 걸립니다.", "중심에서 만든 에너지가 표면까지 나오는 데에는 수만~수십만 년이 걸립니다.", "약 11년마다 흑점 수가 늘었다 줄었다 하는 태양 활동 주기가 있습니다."] },
+  { id: "mercury", ko: "수성", en: "Mercury", kind: "지구형 행성 · 태양에서 첫째", Req: 2440.5, Rpol: 2438.3, tex: "4k_mercury.jpg", m: 3.3011e23, rho: 5.427, g: 3.70, ve: 4.25,
+    rot: 1407.6, sday: 4222.6, porb: 87.969, vorb: 47.36, tilt: 0.034, temp: "평균 167 °C (−173 ~ 427 °C)", pres: "거의 0 (외기권)", atm: "극히 엷은 외기권: 산소, 나트륨, 수소, 헬륨, 칼륨", moons: "0", rings: "없음", mag: "약한 전 지구 자기장 (지구의 약 1%)", albedo: 0.142,
+    desc: "가장 작고 태양에 가장 가까운 행성입니다. 대기가 거의 없어 낮에는 430 °C까지 달아오르고 밤에는 −170 °C까지 식습니다. 표면은 달처럼 운석 구덩이로 덮여 있습니다.",
+    facts: ["공전 2번 동안 정확히 3번 자전합니다 (3:2 공명). 그래서 하루(태양일)가 1년의 2배인 176일입니다.", "근일점이 100년마다 43″씩 더 도는 현상(근일점 이동)은 일반상대론으로 처음 설명되었습니다.", "극지방의 그늘진 구덩이에는 얼음이 있습니다."] },
+  { id: "venus", ko: "금성", en: "Venus", kind: "지구형 행성 · 태양에서 둘째", Req: 6051.8, Rpol: 6051.8, tex: "4k_venus_surface.jpg", clouds: "4k_venus_atmosphere.jpg", m: 4.8675e24, rho: 5.243, g: 8.87, ve: 10.36,
+    rot: -5832.6, sday: 2802.0, porb: 224.701, vorb: 35.02, tilt: 177.36, temp: "평균 464 °C", pres: "92 bar (지구의 92배)", atm: "이산화탄소 96.5%, 질소 3.5% · 진한 황산 구름", moons: "0", rings: "없음", mag: "고유 자기장 없음 (태양풍이 만든 유도 자기권)", albedo: 0.689,
+    desc: "두꺼운 이산화탄소 대기의 온실 효과로 태양계에서 가장 뜨거운 행성입니다. 다른 행성과 반대 방향으로 아주 느리게 자전해서 하루가 1년보다 깁니다. 노란 구름층이 표면을 덮고 있습니다.",
+    facts: ["자전(243일)이 공전(225일)보다 길고, 방향도 거꾸로입니다 (자전축 기울기 177°).", "구름층은 4일 만에 행성을 한 바퀴 도는 '초회전'을 합니다 (화면의 구름도 그렇게 돈다).", "표면 기압은 지구 바닷속 900 m 깊이와 비슷합니다."] },
+  { id: "earth", ko: "지구", en: "Earth", kind: "지구형 행성 · 태양에서 셋째", Req: 6378.137, Rpol: 6356.752, tex: "4k_earth_daymap.jpg", night: "4k_earth_nightmap.jpg", spec: "2k_earth_specular.png", cloudsAlpha: "4k_earth_clouds.jpg", m: 5.9722e24, rho: 5.513, g: 9.80, ve: 11.19,
+    rot: 23.9345, sday: 24.0, porb: 365.256, vorb: 29.78, tilt: 23.44, temp: "평균 15 °C (−89 ~ 57 °C)", pres: "1.014 bar", atm: "질소 78%, 산소 21%, 아르곤 0.9%, 이산화탄소 0.04%", moons: "1 (달)", rings: "없음", mag: "강한 쌍극자 자기장 (오로라, 방사선대)", albedo: 0.434,
+    desc: "표면에 액체 상태의 물이 있고 생명이 사는 것으로 알려진 유일한 천체입니다. 자전축이 23.4° 기울어져 계절이 생깁니다. 밤 쪽에는 도시의 불빛이 보입니다.",
+    facts: ["표면의 71%가 바다입니다.", "자전 속도는 적도에서 시속 약 1,670 km입니다.", "자전축 기울기 덕분에 6월에는 북반구, 12월에는 남반구가 여름입니다 — 아래 '태양 직하점 위도'로 확인할 수 있습니다."] },
+  { id: "moon", ko: "달", en: "Moon", kind: "지구의 위성", parent: "earth", Req: 1738.1, Rpol: 1736.0, tex: "4k_moon.jpg", m: 7.342e22, rho: 3.344, g: 1.62, ve: 2.38,
+    rot: 655.72, sday: 708.73, porb: 27.322, vorb: 1.022, tilt: 1.54, temp: "−173 ~ 127 °C", pres: "거의 0", atm: "극히 엷은 외기권 (헬륨, 아르곤, 나트륨)", moons: "-", rings: "없음", mag: "전 지구 자기장 없음", albedo: 0.12,
+    desc: "지구의 유일한 자연 위성입니다. 자전 주기와 공전 주기가 같아(동주기 자전) 지구에서는 늘 같은 면만 보입니다. 지구–달 거리는 화면에서 줄여 그렸습니다.",
+    facts: ["해마다 약 3.8 cm씩 지구에서 멀어지고 있습니다.", "밀물과 썰물은 주로 달의 조석력 때문입니다.", "삭망월(보름에서 보름까지)은 29.53일입니다."] },
+  { id: "mars", ko: "화성", en: "Mars", kind: "지구형 행성 · 태양에서 넷째", Req: 3396.2, Rpol: 3376.2, tex: "4k_mars.jpg", m: 6.4171e23, rho: 3.933, g: 3.71, ve: 5.03,
+    rot: 24.6229, sday: 24.6597, porb: 686.980, vorb: 24.07, tilt: 25.19, temp: "평균 −65 °C (−140 ~ 20 °C)", pres: "0.006 bar", atm: "이산화탄소 95%, 질소 2.8%, 아르곤 2%", moons: "2 (포보스, 데이모스)", rings: "없음", mag: "전 지구 자기장 없음 (지각에 옛 자기장 흔적)", albedo: 0.170,
+    desc: "산화철(녹) 먼지 때문에 붉게 보이는 행성입니다. 태양계에서 가장 높은 화산 올림푸스 산(약 22 km)과 거대한 협곡 마리네리스가 있습니다. 극지방에는 물과 이산화탄소 얼음으로 된 극관이 있습니다.",
+    facts: ["하루(솔)는 24시간 40분으로 지구와 거의 같고, 자전축 기울기도 비슷해 계절이 있습니다.", "행성 전체를 덮는 먼지 폭풍이 일어나기도 합니다.", "옛날에 강과 호수가 있었던 흔적이 여러 탐사선에서 발견되었습니다."] },
+  { id: "jupiter", ko: "목성", en: "Jupiter", kind: "목성형 행성(가스 행성) · 태양에서 다섯째", Req: 71492, Rpol: 66854, tex: "4k_jupiter.jpg", m: 1.89819e27, rho: 1.326, g: 24.79, ve: 60.20,
+    rot: 9.9250, sday: 9.9259, porb: 4332.589, vorb: 13.06, tilt: 3.13, temp: "−110 °C (1 bar 높이)", pres: "단단한 표면 없음", atm: "수소 약 90%, 헬륨 약 10%, 메탄, 암모니아", moons: "95 이상", rings: "희미한 고리", mag: "태양계에서 가장 강한 행성 자기장 (지구의 약 2만 배 자기 모멘트)", albedo: 0.538,
+    desc: "태양계에서 가장 큰 행성으로, 나머지 행성을 모두 합친 질량의 2.5배입니다. 빠른 자전 때문에 적도가 부풀어 있고(극반지름이 적도보다 6.5% 짧다), 줄무늬 구름띠와 지구보다 큰 폭풍 '대적점'이 있습니다.",
+    facts: ["하루가 10시간이 채 안 되는, 가장 빨리 자전하는 행성입니다.", "대적점은 적어도 190년 넘게 이어진 거대한 고기압성 폭풍입니다.", "갈릴레이 위성(이오, 유로파, 가니메데, 칼리스토) 가운데 가니메데는 수성보다 큽니다."] },
+  { id: "saturn", ko: "토성", en: "Saturn", kind: "목성형 행성(가스 행성) · 태양에서 여섯째", Req: 60268, Rpol: 54364, tex: "4k_saturn.jpg", ring: "2k_saturn_ring_alpha.png", m: 5.6834e26, rho: 0.687, g: 10.44, ve: 36.09,
+    rot: 10.656, sday: 10.656, porb: 10759.22, vorb: 9.68, tilt: 26.73, temp: "−140 °C (1 bar 높이)", pres: "단단한 표면 없음", atm: "수소 약 96%, 헬륨 약 3%", moons: "274 (2025년 기준)", rings: "얼음 알갱이로 된 거대한 고리 (지름 약 28만 km, 두께 수십 m)", mag: "강한 쌍극자 자기장, 자전축과 거의 나란함", albedo: 0.499,
+    desc: "아름다운 고리로 유명한 행성입니다. 밀도가 물보다 작습니다. 가장 납작한 행성으로 극반지름이 적도보다 10% 짧습니다. 고리는 적도면에 있어, 자전축이 26.7° 기운 만큼 토성의 계절에 따라 고리가 열리고 닫혀 보입니다.",
+    facts: ["고리는 지름이 28만 km에 이르지만 두께는 대부분 수십 m에 불과합니다.", "고리 사이의 카시니 간극은 위성 미마스와의 공명으로 생겼습니다.", "위성 타이탄은 두꺼운 대기와 메탄 호수를 가지고 있습니다."] },
+  { id: "uranus", ko: "천왕성", en: "Uranus", kind: "얼음 거대 행성 · 태양에서 일곱째", Req: 25559, Rpol: 24973, tex: "2k_uranus.jpg", m: 8.6813e25, rho: 1.271, g: 8.87, ve: 21.38,
+    rot: -17.24, sday: 17.24, porb: 30685.4, vorb: 6.80, tilt: 97.77, temp: "−195 °C (1 bar 높이)", pres: "단단한 표면 없음", atm: "수소 83%, 헬륨 15%, 메탄 2.3%", moons: "28", rings: "어둡고 가는 고리 13개", mag: "자전축에서 59° 기울고 중심에서 벗어난 자기장", albedo: 0.488,
+    desc: "자전축이 98°나 기울어 거의 옆으로 누운 채 공전합니다. 그래서 극지방이 42년 동안 낮, 42년 동안 밤이 됩니다. 대기 위쪽의 메탄이 붉은빛을 흡수해 청록색으로 보입니다.",
+    facts: ["누운 자전축은 아주 먼 옛날 큰 천체와 부딪힌 흔적으로 여겨집니다.", "1781년 윌리엄 허셜이 망원경으로 처음 발견한 행성입니다.", "가장 차가운 대기 온도(약 −224 °C)가 측정된 행성입니다."] },
+  { id: "neptune", ko: "해왕성", en: "Neptune", kind: "얼음 거대 행성 · 태양에서 여덟째", Req: 24764, Rpol: 24341, tex: "2k_neptune.jpg", m: 1.02413e26, rho: 1.638, g: 11.15, ve: 23.56,
+    rot: 16.11, sday: 16.11, porb: 60189, vorb: 5.43, tilt: 28.32, temp: "−200 °C (1 bar 높이)", pres: "단단한 표면 없음", atm: "수소 80%, 헬륨 19%, 메탄 1.5%", moons: "16", rings: "어둡고 희미한 고리 5개", mag: "자전축에서 47° 기운 자기장", albedo: 0.442,
+    desc: "태양에서 가장 먼 행성입니다. 태양계에서 가장 빠른 바람(시속 2,000 km 이상)이 불고, 거대한 어두운 폭풍이 나타났다 사라집니다. 짙은 파란색은 대기의 메탄 때문입니다.",
+    facts: ["1846년 천왕성 궤도의 어긋남을 계산해 위치를 예측한 뒤 발견되었습니다.", "한 번 공전하는 데 약 165년이 걸려, 발견 뒤 2011년에야 처음 한 바퀴를 돌았습니다.", "가장 큰 위성 트리톤은 행성의 자전과 반대 방향으로 공전합니다."] },
+];
+const BY = Object.fromEntries(BODIES.map((b) => [b.id, b]));
+const PLANETS = ["mercury", "venus", "earth", "mars", "jupiter", "saturn", "uranus", "neptune"];
+
+/* ───────────── 엔진 · 장면 ───────────── */
+const canvas = $("c");
+const engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true }, false);
+if (engine.getCaps().parallelShaderCompile) engine.getCaps().parallelShaderCompile = undefined;
+engine.setHardwareScalingLevel(1 / (Q.has("pr") ? +Q.get("pr") : Math.min(devicePixelRatio || 1, 2)));
+const scene = new BABYLON.Scene(engine);
+scene.useRightHandedSystem = true;
+scene.clearColor = new BABYLON.Color4(0, 0, 0, 1);
+scene.skipPointerMovePicking = true;
+
+const cam = new BABYLON.ArcRotateCamera("cam", -2.2, 1.05, 1300, BABYLON.Vector3.Zero(), scene);
+cam.lowerRadiusLimit = 0.0005; cam.upperRadiusLimit = 9000;
+cam.wheelDeltaPercentage = 0.025; cam.pinchDeltaPercentage = 0.004;
+cam.angularSensibilityX = cam.angularSensibilityY = 1800; cam.panningSensibility = 0; cam.inertia = 0.88;
+cam.minZ = 0.5; cam.maxZ = 400000;
+cam.attachControl(canvas, true);
+
+// 텍스처 불러오기 (진행 표시)
+let texTotal = 0, texDone = 0;
+function tex(file, opts = {}) {
+  texTotal++;
+  const t = new BABYLON.Texture("textures/" + file, scene, { noMipmap: false, invertY: true, samplingMode: BABYLON.Texture.TRILINEAR_SAMPLINGMODE,
+    onLoad: () => { texDone++; $("lprog").textContent = `표면 지도 ${texDone} / ${texTotal}`; }, onError: () => { texDone++; } });
+  t.anisotropicFilteringLevel = 8;
+  t.wrapU = opts.clampU ? BABYLON.Texture.CLAMP_ADDRESSMODE : BABYLON.Texture.WRAP_ADDRESSMODE;
+  t.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
+  return t;
+}
+
+/* ───────────── 천체 메시: 천체 고정 좌표(z = 북극, x = 본초 자오선)에서 직접 만든 회전 타원체 ───────────── */
+function makeEllipsoid(name, flat, nLon = 192, nLat = 96) {
+  const pos = [], nor = [], uv = [], idx = [];
+  const f2 = flat * flat;
+  for (let i = 0; i <= nLat; i++) {
+    const phi = -Math.PI / 2 + Math.PI * i / nLat, cp = Math.cos(phi), sp = Math.sin(phi);
+    for (let j = 0; j <= nLon; j++) {
+      const lam = -Math.PI + 2 * Math.PI * j / nLon;
+      const x = cp * Math.cos(lam), y = cp * Math.sin(lam), z = sp * flat;
+      pos.push(x, y, z);
+      const n = [x, y, z / f2], l = Math.hypot(...n); nor.push(n[0] / l, n[1] / l, n[2] / l);
+      uv.push(j / nLon, i / nLat);                                        // u: 경도 −180°→180° (본초 자오선이 가운데), v: 남→북
+    }
+  }
+  const W = nLon + 1;
+  for (let i = 0; i < nLat; i++) for (let j = 0; j < nLon; j++) {
+    const a = i * W + j, b = a + 1, c = a + W + 1, d = a + W;
+    idx.push(a, c, b, a, d, c);                                           // Babylon 오른손 모드의 앞면 감김에 맞춤
+  }
+  const m = new BABYLON.Mesh(name, scene);
+  const vd = new BABYLON.VertexData(); vd.positions = pos; vd.normals = nor; vd.uvs = uv; vd.indices = idx; vd.applyToMesh(m);
+  m.rotationQuaternion = BABYLON.Quaternion.Identity();
+  return m;
+}
+function makeRing(name, rIn, rOut, n = 256) {
+  const pos = [], nor = [], uv = [], idx = [];
+  for (let j = 0; j <= n; j++) {
+    const a = 2 * Math.PI * j / n, c = Math.cos(a), s = Math.sin(a);
+    pos.push(rIn * c, rIn * s, 0, rOut * c, rOut * s, 0); nor.push(0, 0, 1, 0, 0, 1); uv.push(0, j / n, 1, j / n);
+    if (j < n) { const k = 2 * j; idx.push(k, k + 1, k + 3, k, k + 3, k + 2); }
+  }
+  const m = new BABYLON.Mesh(name, scene);
+  const vd = new BABYLON.VertexData(); vd.positions = pos; vd.normals = nor; vd.uvs = uv; vd.indices = idx; vd.applyToMesh(m);
+  m.rotationQuaternion = BABYLON.Quaternion.Identity();
+  return m;
+}
+
+/* ───────────── 셰이더 ───────────── */
+const NOISE = `
+  vec3 hash33(vec3 p){ p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6))); return fract(sin(p) * 43758.5453) * 2.0 - 1.0; }
+  float gnoise(vec3 p){
+    vec3 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(dot(hash33(i), f), dot(hash33(i + vec3(1,0,0)), f - vec3(1,0,0)), u.x),
+                   mix(dot(hash33(i + vec3(0,1,0)), f - vec3(0,1,0)), dot(hash33(i + vec3(1,1,0)), f - vec3(1,1,0)), u.x), u.y),
+               mix(mix(dot(hash33(i + vec3(0,0,1)), f - vec3(0,0,1)), dot(hash33(i + vec3(1,0,1)), f - vec3(1,0,1)), u.x),
+                   mix(dot(hash33(i + vec3(0,1,1)), f - vec3(0,1,1)), dot(hash33(i + vec3(1,1,1)), f - vec3(1,1,1)), u.x), u.y), u.z);
+  }
+  float fbm(vec3 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ s += a * gnoise(p); p = p * 2.02 + 17.3; a *= 0.5; } return s; }
+  float cellular(vec3 p){
+    vec3 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+    for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec3 g = vec3(x, y, z); vec3 o = 0.5 + 0.5 * hash33(i + g);
+      float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+    }
+    return d2 - d1;
+  }
+`;
+BABYLON.Effect.ShadersStore.bodyVertexShader = `
+  precision highp float;
+  attribute vec3 position; attribute vec3 normal; attribute vec2 uv;
+  uniform mat4 world; uniform mat4 viewProjection;
+  varying vec3 vPosW; varying vec3 vNrmW; varying vec3 vPosL; varying vec2 vUV;
+  void main(){
+    vec4 w = world * vec4(position, 1.0);
+    vPosW = w.xyz; vNrmW = normalize(mat3(world) * normal); vPosL = position; vUV = uv;
+    gl_Position = viewProjection * w;
+  }`;
+// 행성 표면: 낮/밤, 바다의 햇빛 반사, 대기 가장자리 산란, 토성 고리 그림자
+BABYLON.Effect.ShadersStore.planetFragmentShader = `
+  precision highp float;
+  varying vec3 vPosW; varying vec3 vNrmW; varying vec3 vPosL; varying vec2 vUV;
+  uniform sampler2D dayTex, nightTex, specTex, ringTex;
+  uniform vec3 sunPos, camPos, atmColor, center, ringN;
+  uniform float hasNight, hasSpec, atmK, gas, ringOn, ringIn, ringOut, radius, mode, cloudAlpha;
+  const float DBG = ${+(Q.get("dbg") || 0)}.0;
+  vec3 toLin(vec3 c){ return pow(c, vec3(2.2)); }
+  void main(){
+    vec3 N = normalize(vNrmW), L = normalize(sunPos - vPosW), V = normalize(camPos - vPosW);
+    float ndl = dot(N, L), ndv = max(dot(N, V), 0.0);
+    vec4 tc = texture2D(dayTex, vUV);
+    if (mode > 0.5) {                                   // 구름층: 밝기 = 불투명도
+      float a = (mode > 1.5 ? 1.0 : tc.r) * cloudAlpha;
+      float lit = smoothstep(-0.12, 0.25, ndl);
+      vec3 c = (mode > 1.5 ? toLin(tc.rgb) : vec3(1.0)) * (0.015 + 1.15 * max(ndl, 0.0)) * lit;
+      gl_FragColor = vec4(c, a * (mode > 1.5 ? 1.0 : smoothstep(0.03, 0.6, tc.r)));
+      return;
+    }
+    if (DBG > 0.5) { gl_FragColor = vec4(vec3(ndv), 1.0); return; }
+    if (DBG > 1.5) { gl_FragColor = vec4(normalize(camPos) * 0.5 + 0.5, 1.0); return; }
+    vec3 albedo = toLin(tc.rgb);
+    float diff = max(ndl, 0.0);
+    if (gas > 0.5) diff *= pow(max(ndv, 0.02), 0.18);     // 가스 행성의 가장자리 어두워짐 (미나르트)
+    float shade = 1.0;
+    if (ringOn > 0.5) {                                 // 고리가 행성에 드리우는 그림자
+      float dn = dot(L, ringN);
+      if (abs(dn) > 1e-4) {
+        float t = dot(center - vPosW, ringN) / dn;
+        if (t > 0.0) {
+          float rr = length(vPosW + t * L - center) / radius;
+          if (rr > ringIn && rr < ringOut) shade = 1.0 - 0.88 * texture2D(ringTex, vec2((rr - ringIn) / (ringOut - ringIn), 0.5)).a;
+        }
+      }
+    }
+    vec3 col = albedo * (diff * 1.25 * shade + 0.004);
+    if (hasSpec > 0.5) {                                // 바다의 햇빛 반사
+      float s = texture2D(specTex, vUV).r;
+      vec3 H = normalize(L + V);
+      col += s * vec3(1.0, 0.92, 0.8) * pow(max(dot(N, H), 0.0), 70.0) * 0.55 * smoothstep(0.0, 0.1, ndl);
+    }
+    if (hasNight > 0.5) {                               // 밤 쪽 도시 불빛
+      vec3 nl = toLin(texture2D(nightTex, vUV).rgb);
+      col += nl * vec3(1.0, 0.78, 0.5) * 1.6 * (1.0 - smoothstep(-0.15, 0.08, ndl));
+    }
+    // 대기 가장자리 산란 (낮 쪽에서만)
+    float rim = pow(1.0 - ndv, 2.6);
+    col += atmColor * atmK * rim * smoothstep(-0.25, 0.45, ndl) * 1.4;
+    col = mix(col, col * 0.75 + atmColor * 0.05 * diff, atmK * rim * 0.6);
+    gl_FragColor = vec4(col, 1.0);
+  }`;
+// 대기 껍질: 행성 둘레의 얇은 빛 테두리 (가산)
+BABYLON.Effect.ShadersStore.atmoFragmentShader = `
+  precision highp float;
+  varying vec3 vPosW; varying vec3 vNrmW; varying vec3 vPosL; varying vec2 vUV;
+  uniform vec3 sunPos, camPos, atmColor; uniform float atmK, thick;
+  void main(){
+    vec3 N = normalize(vNrmW), L = normalize(sunPos - vPosW), V = normalize(camPos - vPosW);
+    float ndv = dot(N, V); if (ndv < 0.0) discard;
+    float rim = pow(1.0 - ndv, thick) * smoothstep(0.0, 0.35, ndv + 0.02);
+    float lit = smoothstep(-0.35, 0.35, dot(N, L));
+    float fwd = pow(max(dot(-L, V), 0.0), 8.0) * 0.6;     // 해를 등지고 보면 앞쪽 산란이 밝다
+    vec3 c = atmColor * rim * (lit + fwd) * atmK;
+    gl_FragColor = vec4(c, 1.0);
+  }`;
+// 토성 고리: 빛 받는 면 / 비치는 면, 행성 그림자
+BABYLON.Effect.ShadersStore.ringFragmentShader = `
+  precision highp float;
+  varying vec3 vPosW; varying vec3 vNrmW; varying vec3 vPosL; varying vec2 vUV;
+  uniform sampler2D ringTex; uniform vec3 sunPos, camPos, center; uniform float radius, flatK;
+  void main(){
+    vec4 t = texture2D(ringTex, vec2(vUV.x, 0.5));
+    if (t.a < 0.01) discard;
+    vec3 N = normalize(vNrmW), L = normalize(sunPos - vPosW), V = normalize(camPos - vPosW);
+    float sl = dot(N, L), sv = dot(N, V);
+    float lit = sl * sv > 0.0 ? 1.0 : 0.32;               // 해와 같은 쪽에서 보면 반사광, 반대쪽은 비쳐 나온 빛
+    vec3 col = pow(t.rgb, vec3(2.2)) * (0.25 + 0.9 * abs(sl)) * lit * 1.3;
+    if (sl * sv <= 0.0) col *= vec3(1.0, 0.9, 0.75);
+    // 행성 그림자: 고리 위 점에서 해 쪽으로 쏜 반직선이 (납작한) 행성과 만나는가
+    vec3 o = (vPosW - center) / radius, d = L;
+    o.y /= 1.0; float b = dot(o, d), c = dot(o, o) - 1.0, h = b * b - c;
+    if (h > 0.0 && -b - sqrt(h) > 0.0) col *= 0.03;
+    gl_FragColor = vec4(col, t.a * 0.96);
+  }`;
+// 태양 광구: 쌀알 무늬, 흑점, 백반, 주연 감광 (HDR)
+BABYLON.Effect.ShadersStore.sunFragmentShader = `
+  precision highp float;
+  varying vec3 vPosW; varying vec3 vNrmW; varying vec3 vPosL; varying vec2 vUV;
+  uniform sampler2D dayTex; uniform vec3 camPos; uniform float time;
+  ${NOISE}
+  void main(){
+    vec3 N = normalize(vNrmW), V = normalize(camPos - vPosW);
+    float mu = clamp(dot(N, V), 0.0, 1.0), lm = 1.0 - mu;
+    vec3 p = normalize(vPosL);
+    float t = time;
+    vec3 w = p * 3.0 + vec3(fbm(p * 2.5 + t * 0.02), fbm(p * 2.5 + 9.1 - t * 0.017), fbm(p * 2.5 + 4.7 + t * 0.013)) * 0.5;
+    float gran = cellular(p * 70.0 + vec3(0.0, 0.0, t * 0.08)) * 0.7 + cellular(p * 140.0 - vec3(t * 0.11)) * 0.3;
+    float big = fbm(w * 2.0);
+    float spot = smoothstep(0.42, 0.55, fbm(p * 4.0 + vec3(11.3, 2.1, t * 0.004)) * (1.0 - smoothstep(0.55, 0.75, abs(p.z))));
+    float fac = smoothstep(0.15, 0.4, fbm(p * 9.0 + 3.0)) * lm;
+    vec3 tex = pow(texture2D(dayTex, vUV).rgb, vec3(2.2));
+    float I = (0.78 + 0.32 * gran + 0.25 * big) * (1.0 - 0.47 * lm - 0.23 * lm * lm);
+    I *= 1.0 - 0.85 * spot;
+    I += 0.35 * fac;
+    vec3 col = mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.55, 0.22), lm * 0.8 + spot * 0.4) * I;
+    col = mix(col, tex * 1.6, 0.25);
+    gl_FragColor = vec4(col * 1.9, 1.0);
+  }`;
+// 코로나와 홍염: 태양을 향한 판 (가산)
+BABYLON.Effect.ShadersStore.coronaVertexShader = `
+  precision highp float;
+  attribute vec3 position; attribute vec2 uv;
+  uniform mat4 worldViewProjection; varying vec2 vUV;
+  void main(){ vUV = uv; gl_Position = worldViewProjection * vec4(position, 1.0); }`;
+BABYLON.Effect.ShadersStore.coronaFragmentShader = `
+  precision highp float;
+  varying vec2 vUV; uniform float time, rSun;
+  ${NOISE}
+  void main(){
+    vec2 q = (vUV - 0.5) * 2.0;                 // 판 반지름 = 1
+    float r = length(q) / rSun;                 // 태양 반지름 단위
+    if (r < 0.985) discard;
+    float a = atan(q.y, q.x);
+    vec3 dir = vec3(cos(a), sin(a), 0.0);
+    float streamer = fbm(vec3(dir.xy * 2.2, time * 0.01)) * 0.5 + 0.5;
+    streamer = pow(streamer, 2.0) * 2.2 + 0.25;
+    float rays = 0.6 + 0.4 * gnoise(vec3(a * 18.0, r * 0.6 - time * 0.05, time * 0.02));
+    float k = pow(1.0 / r, 3.2) * streamer * rays;            // 코로나 밝기 ∝ r^(−3) 근처
+    float halo = exp(-(r - 1.0) * 9.0) * 1.6;                 // 채층 바로 위의 빛
+    vec3 col = vec3(1.0, 0.82, 0.6) * (k * 0.9 + halo);
+    // 홍염: 가장자리에서 솟는 붉은 고리 (Hα)
+    float pr = fbm(vec3(a * 7.0, r * 9.0 - time * 0.06, time * 0.03));
+    float band = smoothstep(1.22, 1.0, r) * smoothstep(0.35, 0.6, pr) * smoothstep(0.2, 0.6, fbm(vec3(a * 2.0, 1.7, time * 0.005)) + 0.3);
+    col += vec3(1.0, 0.25, 0.12) * band * 2.2;
+    float fade = smoothstep(1.0, 0.75, length(q));
+    gl_FragColor = vec4(col * fade * 1.4, 1.0);
+  }`;
+// 별 하늘
+BABYLON.Effect.ShadersStore.skyFragmentShader = `
+  precision highp float;
+  varying vec3 vPosW; varying vec3 vNrmW; varying vec3 vPosL; varying vec2 vUV;
+  uniform sampler2D dayTex; uniform float gain;
+  void main(){ gl_FragColor = vec4(pow(texture2D(dayTex, vUV).rgb, vec3(2.2)) * gain, 1.0); }`;
+
+function shader(name, frag, uniforms, samplers, opts = {}) {
+  const m = new BABYLON.ShaderMaterial(name, scene, { vertex: opts.vertex || "body", fragment: frag },
+    { attributes: ["position", "normal", "uv"], uniforms: ["world", "viewProjection", "worldViewProjection", ...uniforms], samplers, needAlphaBlending: !!opts.alpha });
+  m.backFaceCulling = opts.cull !== false;
+  if (opts.alpha) { m.alphaMode = opts.additive ? BABYLON.Engine.ALPHA_ADD : BABYLON.Engine.ALPHA_COMBINE; m.disableDepthWrite = true; }
+  return m;
+}
+
+/* ───────────── 천체 만들기 ───────────── */
+const OBJ = {};
+const ATM = { venus: [[1.0, 0.85, 0.55], 0.55, 2.0, 1.05], earth: [[0.35, 0.6, 1.0], 0.9, 3.0, 1.025], mars: [[1.0, 0.62, 0.42], 0.35, 3.5, 1.02],
+  jupiter: [[0.95, 0.85, 0.7], 0.25, 4.0, 1.01], saturn: [[0.95, 0.88, 0.7], 0.22, 4.0, 1.01], uranus: [[0.55, 0.9, 0.95], 0.45, 3.2, 1.02], neptune: [[0.35, 0.55, 1.0], 0.5, 3.2, 1.02] };
+for (const b of BODIES) {
+  const flat = b.Rpol / b.Req;
+  const o = { b, mesh: null, extra: [] };
+  if (b.id === "sun") {
+    const m = makeEllipsoid("sun", 1, 160, 80);
+    const mat = shader("sunMat", "sun", ["camPos", "time"], ["dayTex"]);
+    mat.setTexture("dayTex", tex(b.tex));
+    m.material = mat; o.mesh = m;
+    const cor = BABYLON.MeshBuilder.CreatePlane("corona", { size: 2 }, scene);
+    cor.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+    const cm = shader("corMat", "corona", ["time", "rSun"], [], { vertex: "corona", alpha: true, additive: true, cull: false });
+    cor.material = cm; o.corona = cor;
+  } else {
+    const m = makeEllipsoid(b.id, flat);
+    const mat = shader(b.id + "Mat", "planet", ["sunPos", "camPos", "atmColor", "center", "ringN", "hasNight", "hasSpec", "atmK", "gas", "ringOn", "ringIn", "ringOut", "radius", "mode", "cloudAlpha"],
+      ["dayTex", "nightTex", "specTex", "ringTex"]);
+    const dayT = tex(b.tex);
+    mat.setTexture("dayTex", dayT);
+    mat.setTexture("nightTex", b.night ? tex(b.night) : dayT);
+    mat.setTexture("specTex", b.spec ? tex(b.spec) : dayT);
+    mat.setFloat("hasNight", b.night ? 1 : 0); mat.setFloat("hasSpec", b.spec ? 1 : 0);
+    const atm = ATM[b.id] || [[0, 0, 0], 0, 3, 1.0];
+    mat.setVector3("atmColor", new BABYLON.Vector3(...atm[0])); mat.setFloat("atmK", b.id === "venus" ? 0 : atm[1] * 0.6);
+    mat.setFloat("gas", ["jupiter", "saturn", "uranus", "neptune"].includes(b.id) ? 1 : 0);
+    mat.setFloat("mode", 0); mat.setFloat("cloudAlpha", 1);
+    mat.setFloat("ringOn", 0); mat.setFloat("ringIn", 1); mat.setFloat("ringOut", 2);
+    m.material = mat; o.mesh = m;
+    if (b.ring) {
+      const RIN = 74500 / b.Req, ROUT = 140220 / b.Req;
+      const ringT = tex(b.ring, { clampU: true });
+      const r = makeRing("ring", RIN, ROUT);
+      const rm = shader("ringMat", "ring", ["sunPos", "camPos", "center", "radius", "flatK"], ["ringTex"], { alpha: true, cull: false });
+      rm.setTexture("ringTex", ringT); r.material = rm; o.ring = r; o.extra.push(r);
+      mat.setTexture("ringTex", ringT); mat.setFloat("ringOn", 1); mat.setFloat("ringIn", RIN); mat.setFloat("ringOut", ROUT);
+    } else mat.setTexture("ringTex", dayT);
+    if (b.clouds || b.cloudsAlpha) {                     // 구름층 (지구: 흰 구름, 금성: 불투명한 황산 구름)
+      const c = makeEllipsoid(b.id + "Clouds", flat, 160, 80);
+      const venus = !!b.clouds;
+      const cmM = shader(b.id + "CloudMat", "planet", ["sunPos", "camPos", "atmColor", "center", "ringN", "hasNight", "hasSpec", "atmK", "gas", "ringOn", "ringIn", "ringOut", "radius", "mode", "cloudAlpha"],
+        ["dayTex", "nightTex", "specTex", "ringTex"], venus ? {} : { alpha: true });
+      const ct = tex(venus ? b.clouds : b.cloudsAlpha);
+      for (const s of ["dayTex", "nightTex", "specTex", "ringTex"]) cmM.setTexture(s, ct);
+      cmM.setFloat("mode", venus ? 2 : 1); cmM.setFloat("cloudAlpha", 1);
+      cmM.setFloat("ringOn", 0); cmM.setFloat("atmK", 0); cmM.setVector3("atmColor", BABYLON.Vector3.Zero());
+      if (!venus) cmM.disableDepthWrite = true;
+      c.material = cmM; o.clouds = c; o.cloudR = venus ? 1.012 : 1.006; o.extra.push(c);
+    }
+    if (ATM[b.id]) {                                     // 대기 껍질
+      const s = makeEllipsoid(b.id + "Atmo", flat, 128, 64);
+      const am = shader(b.id + "AtmoMat", "atmo", ["sunPos", "camPos", "atmColor", "atmK", "thick"], [], { alpha: true, additive: true });
+      am.setVector3("atmColor", new BABYLON.Vector3(...atm[0])); am.setFloat("atmK", atm[1]); am.setFloat("thick", atm[2]);
+      s.material = am; o.atmo = s; o.atmoR = atm[3]; o.extra.push(s);
+    }
+  }
+  o.mesh.isPickable = true; o.mesh.metadata = { id: b.id };
+  OBJ[b.id] = o;
+}
+// 별 하늘 (적도 좌표 지도를 황도 → 화면 좌표로 돌려 붙인다)
+const sky = makeEllipsoid("sky", 1, 96, 48);
+const skyMat = shader("skyMat", "sky", ["gain"], ["dayTex"], { cull: false });
+skyMat.setTexture("dayTex", tex("8k_stars_milky_way.jpg")); skyMat.setFloat("gain", 0.55); skyMat.disableDepthWrite = true;
+sky.material = skyMat; sky.infiniteDistance = true; sky.scaling.setAll(150000); sky.isPickable = false;
+sky.rotationQuaternion = toBabylonQuat(mul3(ECL2W, EQ2ECL));
+sky.renderingGroupId = 0;
+
+/* ───────────── 궤도선 ───────────── */
+const orbitLines = {};
+function buildOrbits(T) {
+  for (const id of PLANETS) {
+    const o = orbitElements(id, T), w = o.peri * D2R - o.node, pts = [];
+    for (let k = 0; k <= 720; k++) {
+      const E = 2 * Math.PI * k / 720;
+      const p = perifocalToEcl(o.a * (Math.cos(E) - o.e), o.a * Math.sqrt(1 - o.e * o.e) * Math.sin(E), w, o.node, o.I);
+      const q = ECL2WORLD(p); pts.push(new BABYLON.Vector3(q[0] * SCALE, q[1] * SCALE, q[2] * SCALE));
+    }
+    if (orbitLines[id]) orbitLines[id].dispose();
+    const l = BABYLON.MeshBuilder.CreateLines("orb_" + id, { points: pts }, scene);
+    l.color = new BABYLON.Color3(0.16, 0.22, 0.34); l.alpha = 0.5; l.isPickable = false;
+    orbitLines[id] = l;
+  }
+}
+
+/* ───────────── 후처리: 햇살(체적 광산란) · 번짐 빛 · 톤매핑 ───────────── */
+const vls = new BABYLON.VolumetricLightScatteringPostProcess("vls", { postProcessRatio: 0.5, passRatio: 0.5 }, cam, OBJ.sun.mesh, 90, BABYLON.Texture.BILINEAR_SAMPLINGMODE, engine, false);
+vls.exposure = 0.22; vls.decay = 0.965; vls.weight = 0.55; vls.density = 0.93;
+const pipe = new BABYLON.DefaultRenderingPipeline("pipe", true, scene, [cam]);
+pipe.bloomEnabled = true; pipe.bloomThreshold = 1.1; pipe.bloomWeight = 0.55; pipe.bloomKernel = 96; pipe.bloomScale = 0.5;
+pipe.imageProcessingEnabled = true;
+pipe.imageProcessing.toneMappingEnabled = true;
+pipe.imageProcessing.toneMappingType = BABYLON.ImageProcessingConfiguration.TONEMAPPING_ACES;
+pipe.imageProcessing.exposure = 1.25; pipe.imageProcessing.contrast = 1.08;
+pipe.fxaaEnabled = true;
+
+/* ───────────── 상태 ───────────── */
+const S = {
+  jd: Q.has("jd") ? +Q.get("jd") : Date.now() / 86400000 + 2440587.5,
+  speed: Q.has("speed") ? +Q.get("speed") : 1, dir: 1,
+  scale: Q.has("scale") ? +Q.get("scale") : 600,
+  orbits: true, labels: true,
+  focus: null, trans: null,                 // trans: {t0, dur, o0, r0, r1, target}
+  origin: [0, 0, 0],                        // 부동 원점 (장면 단위, 배정밀도)
+};
+let orbitT = null;
+const POS = {};                              // 천체 위치 (장면 단위, 태양 중심, 배정밀도)
+function dispR(id) {                         // 화면에 그리는 반지름 (장면 단위)
+  const b = BY[id];
+  const k = id === "sun" ? Math.min(S.scale, 30) : S.scale;
+  return b.Req / AU_KM * SCALE * k;
+}
+function moonDistK() { return Math.min(S.scale, 60); }   // 달 거리 확대 배율 (행성 확대보다 작게)
+
+function updateBodies() {
+  const jd = S.jd, d = jd - 2451545.0, T = d / 36525;
+  POS.sun = [0, 0, 0];
+  for (const id of PLANETS) { const h = helioEcl(id, T); const w = ECL2WORLD(h.p); POS[id] = w.map((x) => x * SCALE); POS[id].r = Math.hypot(...h.p); POS[id].a = h.a; POS[id].ecl = h.p; }
+  const mg = moonGeoEcl(jd), mw = ECL2WORLD(mg), mk = moonDistK() / AU_KM * SCALE;
+  POS.moon = POS.earth.map((x, i) => x + mw[i] * mk);
+  POS.moon.geo = mg;
+  if (orbitT === null || Math.abs(T - orbitT) > 0.1) { buildOrbits(T); orbitT = T; }
+  // 부동 원점: 지금 보고 있는 천체(또는 옮겨 가는 중간)를 원점에 둔다
+  if (S.trans) {
+    const tr = S.trans, s = Math.min(1, (performance.now() - tr.t0) / tr.dur), e = s * s * (3 - 2 * s);
+    const tgt = POS[tr.target];
+    S.origin = tr.o0.map((x, i) => x + (tgt[i] - x) * e);
+    cam.radius = Math.exp(Math.log(tr.r0) + (Math.log(tr.r1) - Math.log(tr.r0)) * e);
+    if (tr.a1 !== undefined) { cam.alpha = tr.a0 + tr.da * e; cam.beta = tr.b0 + (tr.b1 - tr.b0) * e; }
+    if (s >= 1) { S.trans = null; }
+  } else if (S.focus) S.origin = POS[S.focus].slice(0, 3);
+  else S.origin = [0, 0, 0];
+  const O = S.origin;
+  const sunW = new BABYLON.Vector3(-O[0], -O[1], -O[2]);
+  // 천체마다: 위치, 크기, 자전(IAU)
+  for (const b of BODIES) {
+    const o = OBJ[b.id], p = POS[b.id], R = dispR(b.id);
+    const v = new BABYLON.Vector3(p[0] - O[0], p[1] - O[1], p[2] - O[2]);
+    o.mesh.position.copyFrom(v); o.mesh.scaling.setAll(R);
+    let rot;
+    if (b.id === "moon") {                    // 동주기 자전: 본초 자오선이 늘 지구 쪽 (자전축은 황도 북쪽에서 1.54°)
+      const toE = mg.map((x) => -x), n = Math.hypot(...toE), xb = toE.map((x) => x / n);
+      const zb = [Math.sin(1.54 * D2R), 0, Math.cos(1.54 * D2R)];
+      const dz = xb[0] * zb[0] + xb[1] * zb[1] + xb[2] * zb[2];
+      let xr = xb.map((x, i) => x - dz * zb[i]); const nx = Math.hypot(...xr); xr = xr.map((x) => x / nx);
+      const yr = [zb[1] * xr[2] - zb[2] * xr[1], zb[2] * xr[0] - zb[0] * xr[2], zb[0] * xr[1] - zb[1] * xr[0]];
+      rot = mul3(ECL2W, [[xr[0], yr[0], zb[0]], [xr[1], yr[1], zb[1]], [xr[2], yr[2], zb[2]]]);
+    } else {
+      const [ra, dec, W] = IAU[b.id](T, d);
+      rot = bodyRot(ra, dec, W);
+    }
+    o.rot = rot;
+    o.mesh.rotationQuaternion = toBabylonQuat(rot);
+    const mat = o.mesh.material;
+    if (b.id === "sun") {
+      mat.setVector3("camPos", cam.position); mat.setFloat("time", performance.now() / 1000);
+      o.corona.position.copyFrom(v); o.corona.scaling.setAll(R * 4.2);
+      o.corona.material.setFloat("time", performance.now() / 1000); o.corona.material.setFloat("rSun", 1 / 4.2);
+      continue;
+    }
+    mat.setVector3("sunPos", sunW); mat.setVector3("camPos", cam.position);
+    mat.setVector3("center", v); mat.setFloat("radius", R);
+    if (o.ring) {
+      o.ring.position.copyFrom(v); o.ring.scaling.setAll(R); o.ring.rotationQuaternion = o.mesh.rotationQuaternion;
+      const rn = [rot[0][2], rot[1][2], rot[2][2]];
+      mat.setVector3("ringN", new BABYLON.Vector3(...rn));
+      const rm = o.ring.material; rm.setVector3("sunPos", sunW); rm.setVector3("camPos", cam.position); rm.setVector3("center", v); rm.setFloat("radius", R); rm.setFloat("flatK", b.Rpol / b.Req);
+    }
+    if (o.clouds) {
+      // 지구 구름은 자전과 함께 돌며 조금씩 흐르고, 금성 구름은 4일에 한 바퀴 (초회전, 역방향)
+      const [ra, dec, W] = IAU[b.id](T, d);
+      const Wc = b.id === "venus" ? 160.2 - 90.0 * d : W + 2.5 * d;
+      o.clouds.position.copyFrom(v); o.clouds.scaling.setAll(R * o.cloudR);
+      o.clouds.rotationQuaternion = toBabylonQuat(bodyRot(ra, dec, Wc));
+      const cm = o.clouds.material; cm.setVector3("sunPos", sunW); cm.setVector3("camPos", cam.position);
+    }
+    if (o.atmo) {
+      o.atmo.position.copyFrom(v); o.atmo.scaling.setAll(R * o.atmoR); o.atmo.rotationQuaternion = o.mesh.rotationQuaternion;
+      const am = o.atmo.material; am.setVector3("sunPos", sunW); am.setVector3("camPos", cam.position);
+    }
+  }
+  for (const id of PLANETS) { const l = orbitLines[id]; l.position.set(-O[0], -O[1], -O[2]); l.isVisible = S.orbits && !S.focus && !(S.trans && S.trans.target !== "sun"); }
+  // 햇살: 태양이 화면을 크게 차지할수록 약하게
+  const sunAng = dispR("sun") / Math.max(Math.hypot(cam.position.x + O[0], cam.position.y + O[1], cam.position.z + O[2]), 1e-6);
+  vls.exposure = 0.2 * Math.min(1, 0.04 / Math.max(sunAng, 1e-6));
+  // 카메라의 가까운 면: 보고 있는 천체 크기에 맞춘다 (원근 깊이 정밀도)
+  const ref = S.focus || (S.trans && S.trans.target);
+  cam.minZ = ref && ref !== "sun" ? Math.max(dispR(ref) * 0.02, 1e-6) : Math.max(cam.radius * 0.0015, 0.05);
+}
+
+/* ───────────── 이름표 · 선택 ───────────── */
+const labelBox = $("labels"), LAB = {};
+for (const b of BODIES) {
+  const d = document.createElement("div"); d.className = "lab"; d.textContent = b.ko; d.onclick = () => focusOn(b.id);
+  labelBox.appendChild(d); LAB[b.id] = d;
+}
+const barBox = $("bar");
+for (const b of BODIES) {
+  const bt = document.createElement("button"); bt.textContent = b.ko; bt.dataset.id = b.id; bt.onclick = () => (S.focus === b.id ? unfocus() : focusOn(b.id));
+  barBox.appendChild(bt);
+}
+function projectToScreen(id) {
+  const p = POS[id], O = S.origin;
+  const v = new BABYLON.Vector3(p[0] - O[0], p[1] - O[1], p[2] - O[2]);
+  const w = engine.getRenderWidth(), h = engine.getRenderHeight(), sc = engine.getHardwareScalingLevel();
+  const s = BABYLON.Vector3.Project(v, BABYLON.Matrix.Identity(), scene.getTransformMatrix(), cam.viewport.toGlobal(w, h));
+  return { x: s.x * sc, y: s.y * sc, front: s.z > 0 && s.z < 1 };
+}
+function updateLabels() {
+  const show = S.labels && !S.focus && !S.trans;
+  for (const b of BODIES) {
+    const d = LAB[b.id];
+    if (!show || (b.id === "moon" && S.scale < 100)) { d.style.display = "none"; continue; }
+    const s = projectToScreen(b.id);
+    if (!s.front) { d.style.display = "none"; continue; }
+    d.style.display = "block"; d.style.left = s.x + "px"; d.style.top = s.y + "px";
+  }
+}
+// 누르기: 메시를 맞히거나, 화면에서 가장 가까운 천체(24 px 안)
+let downXY = null;
+canvas.addEventListener("pointerdown", (e) => { downXY = [e.clientX, e.clientY]; });
+canvas.addEventListener("pointerup", (e) => {
+  if (!downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 5 || S.focus || S.trans) return;
+  const sc = engine.getHardwareScalingLevel();
+  const pick = scene.pick(e.clientX / sc, e.clientY / sc, (m) => m.metadata && m.metadata.id);
+  let id = pick && pick.hit ? pick.pickedMesh.metadata.id : null;
+  if (!id) {
+    let best = 24;
+    for (const b of BODIES) { const s = projectToScreen(b.id); if (!s.front) continue; const dd = Math.hypot(s.x - e.clientX, s.y - e.clientY); if (dd < best) { best = dd; id = b.id; } }
+  }
+  if (id) focusOn(id);
+});
+addEventListener("keydown", (e) => { if (e.key === "Escape") unfocus(); });
+
+function setVisibleAll(focusId) {
+  for (const b of BODIES) {
+    const o = OBJ[b.id], vis = !focusId || b.id === focusId || b.id === "sun";
+    o.mesh.isVisible = vis; for (const x of o.extra) x.isVisible = vis;
+  }
+}
+function focusOn(id) {
+  if (S.focus === id) return;
+  const R = dispR(id) * (BY[id].ring ? 2.1 : 1);
+  S.trans = { t0: performance.now(), dur: 2200, o0: S.origin.slice(), r0: cam.radius, r1: R * (id === "sun" ? 4.2 : 3.4), target: id };
+  if (id !== "sun") {                       // 해가 비스듬히 비치는 쪽에서 보도록: 태양 방향에서 40° 옆, 15° 위
+    const p = POS[id], n = Math.hypot(p[0], p[2]);
+    const az = Math.atan2(-p[2] / n, -p[0] / n) + 40 * D2R, el = 15 * D2R;
+    const a1 = az, b1 = Math.PI / 2 - el;
+    let da = ((a1 - cam.alpha) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+    Object.assign(S.trans, { a0: cam.alpha, a1, da, b0: cam.beta, b1 });
+  }
+  S.focus = id;
+  setVisibleAll(id);
+  document.body.classList.add("focus");
+  document.querySelectorAll("#bar button").forEach((b) => b.classList.toggle("on", b.dataset.id === id));
+  showInfo(id);
+}
+function unfocus() {
+  if (!S.focus) return;
+  S.trans = { t0: performance.now(), dur: 2000, o0: S.origin.slice(), r0: cam.radius, r1: 1300, target: "sun" };
+  S.focus = null;
+  setVisibleAll(null);
+  document.body.classList.remove("focus");
+  document.querySelectorAll("#bar button").forEach((b) => b.classList.remove("on"));
+  $("info").classList.remove("show");
+}
+
+/* ───────────── 정보 창 ───────────── */
+const SUP = { "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
+function sci(x, digits = 3) {
+  const e = Math.floor(Math.log10(Math.abs(x))), m = x / 10 ** e;
+  return `${m.toFixed(digits - 1)} × 10${String(e).split("").map((c) => SUP[c]).join("")}`;
+}
+const fmt = (x, d = 0) => x.toLocaleString("ko-KR", { maximumFractionDigits: d, minimumFractionDigits: d });
+function rel(x) { return x >= 100 ? fmt(x, 0) : x >= 10 ? fmt(x, 1) : x >= 0.1 ? fmt(x, 2) : x >= 0.001 ? fmt(x, 4) : sci(x, 2); }
+function hoursText(h) {
+  const a = Math.abs(h);
+  if (a < 48) { const hh = Math.floor(a), mm = Math.round((a - hh) * 60); return `${hh}시간 ${mm}분`; }
+  return `${fmt(a / 24, 2)}일`;
+}
+function showInfo(id) {
+  const b = BY[id], box = $("info");
+  let h = `<button id="close">← 전체 보기</button><h2>${b.ko}<span class="en">${b.en}</span></h2><div class="kind">${b.kind}</div><p class="desc">${b.desc}</p>`;
+  const row = (k, v, r) => `<tr><td>${k}</td><td>${v}${r ? `<div class="rel">${r}</div>` : ""}</td></tr>`;
+  if (b.rows) {
+    h += `<h3>기본 물리량</h3><table>${b.rows.map((r) => row(...r)).join("")}</table>`;
+  } else {
+    const V = 4 / 3 * Math.PI * b.Req * b.Req * b.Rpol;
+    const flat = 1 - b.Rpol / b.Req;
+    h += `<h3>기본 물리량</h3><table>`;
+    h += row("질량", sci(b.m) + " kg", `지구의 ${rel(b.m / EARTH.m)}배`);
+    h += row("반지름", `적도 ${fmt(b.Req, 1)} km · 극 ${fmt(b.Rpol, 1)} km`, `지구의 ${rel(b.Req / 6378.137)}배` + (flat > 0.001 ? ` · 편평도 ${fmt(flat * 100, 2)}%` : ""));
+    h += row("부피", sci(V) + " km³", `지구의 ${rel(V / EARTH.V)}배`);
+    h += row("평균 밀도", `${fmt(b.rho, 3)} g/cm³`, b.rho < 1 ? "물보다 가볍다" : "");
+    h += row("표면 중력 (적도)", `${fmt(b.g, 2)} m/s²`, `지구의 ${rel(b.g / 9.80665)}배`);
+    h += row("탈출 속도", `${fmt(b.ve, 2)} km/s`);
+    h += row("반사율 (기하 알베도)", fmt(b.albedo, 3));
+    h += `</table><h3>자전</h3><table>`;
+    h += row("자전 주기 (항성일)", hoursText(b.rot) + (b.rot < 0 ? " · 역방향" : ""));
+    h += row("하루 길이 (태양일)", hoursText(b.sday));
+    h += row("자전축 기울기", `${fmt(b.tilt, 2)}°`, b.tilt > 90 ? "90° 넘음: 거꾸로 자전" : "");
+    h += row("태양 직하점 위도 (지금)", `<span id="subsol">-</span>`, "태양이 머리 위에 오는 위도 — 계절");
+    h += `</table><h3>${id === "moon" ? "지구 둘레 공전" : "공전 궤도"}</h3><table>`;
+    if (id === "moon") {
+      h += row("평균 거리", "384,400 km", "지구 반지름의 60배 (화면에서는 줄였다)");
+      h += row("공전 주기 (항성월)", "27.32일"); h += row("삭망월", "29.53일"); h += row("이심률", "0.0549"); h += row("궤도 경사 (황도)", "5.145°");
+    } else {
+      const el = orbitElements(id, (S.jd - 2451545) / 36525);
+      h += row("긴반지름", `${fmt(el.a, 4)} AU`, `${fmt(el.a * AU_KM / 1e6, 1)}백만 km`);
+      h += row("근일점 · 원일점", `${fmt(el.a * (1 - el.e), 3)} · ${fmt(el.a * (1 + el.e), 3)} AU`);
+      h += row("이심률", fmt(el.e, 4)); h += row("궤도 경사 (황도)", `${fmt(el.I / D2R, 3)}°`);
+      h += row("공전 주기", `${fmt(b.porb, 1)}일`, b.porb > 400 ? `${fmt(b.porb / 365.25, 2)}년` : "");
+      h += row("평균 공전 속도", `${fmt(b.vorb, 2)} km/s`);
+    }
+    h += `</table><h3>대기 · 표면</h3><table>`;
+    h += row("온도", b.temp); h += row("표면 기압", b.pres); h += row("대기 성분", b.atm);
+    h += row("위성", b.moons); h += row("고리", b.rings); h += row("자기장", b.mag);
+    h += `</table>`;
+  }
+  h += `<h3>지금 이 순간</h3><table id="live"></table>`;
+  h += `<h3>알아 두면 좋은 사실</h3><ul>${b.facts.map((f) => `<li>${f}</li>`).join("")}</ul>`;
+  if (id === "venus") h += `<div class="chk" style="margin-top:10px"><input type="checkbox" id="vclouds" checked><label for="vclouds">구름층 보이기 (끄면 레이더로 본 표면)</label></div>`;
+  box.innerHTML = h;
+  box.scrollTop = 0;
+  $("close").onclick = unfocus;
+  if ($("vclouds")) $("vclouds").onchange = (e) => { OBJ.venus.clouds.isVisible = e.target.checked; };
+  box.classList.add("show");
+  updateLive();
+}
+function updateLive() {
+  const id = S.focus; if (!id) return;
+  const t = $("live"); if (!t) return;
+  const row = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`;
+  let h = "";
+  const pe = POS.earth.ecl;
+  if (id === "sun") {
+    const r = Math.hypot(...pe);
+    h += row("지구까지 거리", `${fmt(r, 5)} AU (${fmt(r * AU_KM / 1e6, 2)}백만 km)`) + row("빛이 지구까지 걸리는 시간", `${fmt(r * AU_KM / 299792.458 / 60, 2)}분`);
+  } else if (id === "moon") {
+    const g = POS.moon.geo, r = Math.hypot(...g);
+    h += row("지구까지 거리 (지금)", `${fmt(r, 0)} km`) + row("빛이 지구까지 걸리는 시간", `${fmt(r / 299792.458, 3)}초`);
+  } else {
+    const p = POS[id].ecl, r = Math.hypot(...p), a = POS[id].a;
+    const v = Math.sqrt(GM_SUN * (2 / (r * AU_KM) - 1 / (a * AU_KM)));
+    h += row("태양까지 거리", `${fmt(r, 4)} AU (${fmt(r * AU_KM / 1e6, 1)}백만 km)`);
+    h += row("공전 속도 (지금)", `${fmt(v, 2)} km/s`);
+    h += row("햇빛이 닿는 시간", `${fmt(r * AU_KM / 299792.458 / 60, 1)}분`);
+    if (id !== "earth") { const de = Math.hypot(p[0] - pe[0], p[1] - pe[1], p[2] - pe[2]); h += row("지구에서 거리", `${fmt(de, 3)} AU (빛으로 ${fmt(de * AU_KM / 299792.458 / 60, 1)}분)`); }
+    h += row("받는 햇빛의 세기", `지구의 ${rel(1 / (r * r) * Math.pow(Math.hypot(...pe), 2))}배`);
+  }
+  t.innerHTML = h;
+  const ss = $("subsol");
+  if (ss && OBJ[id].rot) {
+    const R = OBJ[id].rot, pole = [R[0][2], R[1][2], R[2][2]];
+    const p = POS[id], O = [0, 0, 0];
+    const toSun = [-p[0], -p[1], -p[2]], n = Math.hypot(...toSun);
+    const lat = Math.asin((pole[0] * toSun[0] + pole[1] * toSun[1] + pole[2] * toSun[2]) / n) / D2R;
+    let note = "";
+    if (id === "earth") note = lat > 0.5 ? " (북반구 여름)" : lat < -0.5 ? " (남반구 여름)" : " (춘분·추분 무렵)";
+    ss.textContent = `${lat >= 0 ? "북위" : "남위"} ${fmt(Math.abs(lat), 2)}°${note}`;
+  }
+}
+
+/* ───────────── 조작 ───────────── */
+function setScaleNote() {
+  $("scaleNote").innerHTML = S.scale === 1
+    ? "모든 천체가 실제 크기와 실제 거리 비율입니다. 행성은 점보다 작아 이름표로 찾습니다."
+    : `태양과의 거리비는 실제와 같고, 행성은 ${S.scale}배, 태양은 ${Math.min(S.scale, 30)}배로 키워 그렸습니다. 달의 거리는 ${moonDistK()}배로 줄여 그렸습니다.`;
+}
+$("speed").value = String(S.speed);
+$("speed").onchange = (e) => { S.speed = +e.target.value; };
+$("rev").onclick = () => { S.dir *= -1; $("rev").style.color = S.dir < 0 ? "var(--acc)" : ""; };
+$("scale").value = String(S.scale);
+$("scale").onchange = (e) => { S.scale = +e.target.value; setScaleNote(); if (S.focus) { const R = dispR(S.focus) * (BY[S.focus].ring ? 2.7 : 1); S.trans = { t0: performance.now(), dur: 900, o0: S.origin.slice(), r0: cam.radius, r1: R * 3.4, target: S.focus }; } };
+$("orb").onchange = (e) => { S.orbits = e.target.checked; };
+$("lab").onchange = (e) => { S.labels = e.target.checked; };
+$("rays").onchange = (e) => { if (e.target.checked) cam.attachPostProcess(vls, 0); else cam.detachPostProcess(vls); };
+$("now").onclick = () => { S.jd = Date.now() / 86400000 + 2440587.5; };
+$("goto").onchange = (e) => { if (e.target.value) S.jd = new Date(e.target.value + "T12:00:00Z").getTime() / 86400000 + 2440587.5; };
+setScaleNote();
+function dateText(jd) {
+  const t = (jd - 2440587.5) * 86400000;
+  if (!isFinite(t) || Math.abs(t) > 8.64e15) return "-";
+  return new Date(t).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" }) + " (한국 시각)";
+}
+
+/* ───────────── 매 프레임 ───────────── */
+let last = performance.now(), frame = 0;
+scene.onBeforeRenderObservable.add(() => {
+  const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1); last = now;
+  S.jd += S.speed * S.dir * dt;
+  updateBodies();
+  frame++;
+  if (frame % 2 === 0) updateLabels();
+  if (frame % 6 === 0) { $("date").textContent = dateText(S.jd); updateLive(); }
+});
+engine.runRenderLoop(() => scene.render());
+addEventListener("resize", () => engine.resize());
+let shownOnce = false;
+scene.executeWhenReady(() => {
+  const finish = () => {
+    $("loading").classList.add("hide");
+    setTimeout(() => { $("loading").style.display = "none"; }, Q.has("shot") ? 0 : 900);
+    if (!shownOnce) { shownOnce = true; console.log("ready", texDone, "/", texTotal); if (Q.has("focus")) setTimeout(() => focusOn(Q.get("focus")), 50); }
+  };
+  if (texDone >= texTotal) finish();
+  else { const iv = setInterval(() => { if (texDone >= texTotal) { clearInterval(iv); finish(); } }, 100); setTimeout(finish, 15000); }
+});
+if (Q.has("cam")) { const [a, bb, r] = Q.get("cam").split(",").map(Number); cam.alpha = a * D2R; cam.beta = bb * D2R; cam.radius = r; }
+if (Q.has("noclouds")) for (const o of Object.values(OBJ)) if (o.clouds) { o.clouds.setEnabled(false); o.extra = o.extra.filter((x) => x !== o.clouds); }
+if (Q.has("noatmo")) for (const o of Object.values(OBJ)) if (o.atmo) { o.atmo.setEnabled(false); o.extra = o.extra.filter((x) => x !== o.atmo); }
+if (Q.has("nopp")) { pipe.dispose(); cam.detachPostProcess(vls); }
+if (Q.has("novls")) cam.detachPostProcess(vls);
+if (Q.has("nobloom")) pipe.bloomEnabled = false;
+if (Q.has("notm")) pipe.imageProcessing.toneMappingEnabled = false;
+if (Q.has("std")) pipe.imageProcessing.toneMappingType = BABYLON.ImageProcessingConfiguration.TONEMAPPING_STANDARD;
+window.__ss = { S, POS, OBJ, cam, focusOn, unfocus, helioEcl, IAU, bodyRot };
+</script>
+</body>
+</html>
